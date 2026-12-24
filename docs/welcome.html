@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome · gos 文档</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #60a5fa;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 48px 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 40px;
+    }
+    h1 { margin: 0 0 8px; font-size: 2rem; }
+    .subtitle { margin: 0 0 32px; color: var(--muted); }
+    h2 { margin: 32px 0 12px; font-size: 1.15rem; }
+    p { margin: 0 0 12px; }
+    code {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 0.9em;
+    }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+    }
+    pre code { background: none; border: 0; padding: 0; }
+    ul { margin: 0; padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Welcome to gos</h1>
+    <p class="subtitle">gos 项目文档 · Spring Boot / Java Web 示例应用</p>
+
+    <p>
+      欢迎来到 <code>gos</code>（<code>org.qings2329:gos</code>）的文档目录。本项目基于 Spring Boot 2.3.5，
+      以 WAR 包形式构建，包含 Servlet、WebSocket、JSP/Thymeleaf 页面及若干 Java 学习示例。
+    </p>
+
+    <h2>快速开始</h2>
+    <pre><code>mvn clean package
+mvn spring-boot:run</code></pre>
+    <p>项目使用 Maven 管理依赖；日志配置见 <code>src/main/resources/logback-spring.xml</code>。</p>
+
+    <h2>依赖安全更新</h2>
+    <ul>
+      <li>移除已停止维护的 Log4j 1.x（<code>log4j:log4j:1.2.17</code>），切换至 SLF4J / Logback。</li>
+      <li>将 JSON-lib 升级为 <code>org.kordamp.json:json-lib-core:3.1.0</code>（修复 CVE-2024-47855）。</li>
+      <li>移除 Commons Lang 2.6，统一使用 <code>commons-lang3:3.18.0</code>（修复 CVE-2025-48924）。</li>
+    </ul>
+
+    <footer>gos documentation · 本页为静态欢迎页，可直接在浏览器中打开。</footer>
+  </main>
+</body>
+</html>
