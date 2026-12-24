@@ -1,7 +1,7 @@
 package com.bitc.websocket;
 
 import lombok.extern.slf4j.Slf4j;
-import net.sf.json.JSONObject;
+import org.kordamp.json.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 

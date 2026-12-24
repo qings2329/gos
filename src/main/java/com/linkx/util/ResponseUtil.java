@@ -7,13 +7,14 @@ import java.util.regex.Pattern;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import org.apache.commons.lang.StringUtils;
-import org.apache.commons.lang.math.NumberUtils;
-import org.apache.log4j.Logger;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class ResponseUtil {
 	
-	public static Logger log = Logger.getLogger("ResponseUtil");
+	public static Logger log = LoggerFactory.getLogger("ResponseUtil");
 	
 	public static String get(HttpServletRequest request, String key, String defaultValue) {
 		String ret = null;

@@ -1,6 +1,7 @@
 package com.linkx.test;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.junit.Test;
 
 import com.linkx.util.HttpUtils;
@@ -12,7 +13,7 @@ import com.linkx.util.HttpUtils;
  */
 public class HttpRequestTest {
 	
-	private Logger logger = Logger.getLogger(getClass());
+	private Logger logger = LoggerFactory.getLogger(getClass());
 	
 	String goUrl = "https://www.google.com/search?gws_rd=cr&q=%E6%B5%8B%E8%AF%95&newwindow=1&biw=665&bih=617&ei=XrLaV82SI8aGjwPoyq2oBQ&start=40&sa=N";
 

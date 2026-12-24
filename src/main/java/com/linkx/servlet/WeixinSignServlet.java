@@ -4,7 +4,8 @@ import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
-import org.apache.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.linkx.util.HttpUtils;
 
@@ -16,7 +17,7 @@ import com.linkx.util.HttpUtils;
 public class WeixinSignServlet extends HttpServlet {
 	private static final long serialVersionUID = 8149079703144644590L;
 	
-	private Logger logger = Logger.getLogger(getClass());
+	private Logger logger = LoggerFactory.getLogger(getClass());
 	
 	private String appID = "wx13e9a0c560426f24";
 	private String appSecret = "12bf87ed53197e986563706908905272";

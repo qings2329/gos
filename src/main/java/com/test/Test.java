@@ -1,8 +1,5 @@
 package com.test;
 
-import org.apache.log4j.Logger;
-import org.apache.log4j.PropertyConfigurator;
-
 import java.util.LinkedList;
 
 /**
@@ -19,8 +16,6 @@ public class Test {
 //	}
 	
 	public static void main(String[] args) {
-		
-		//PropertyConfigurator.configure(ClassLoader.getSystemResource("log4j.properties"));
 		
 //		Test instance = new Test();
 //		instance.testLog();

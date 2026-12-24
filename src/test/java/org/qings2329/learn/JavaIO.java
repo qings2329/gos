@@ -14,7 +14,7 @@ public class JavaIO {
         try {
             JavaIO javaIO = new JavaIO();
             ClassLoader classLoader = javaIO.getClass().getClassLoader();
-            URL fileUrl = classLoader.getResource("log4j.properties");
+            URL fileUrl = classLoader.getResource("logback-spring.xml");
             String filePath = fileUrl.getFile();
             System.out.println(filePath);
             File file = new File(filePath);
