@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hyperliquid 合约行情</title>
+  <style>
+    :root {
+      --bg: #0b0e11;
+      --card: #161a1e;
+      --row: #1c2127;
+      --row-hover: #232a31;
+      --text: #eaecef;
+      --muted: #848e9c;
+      --green: #0ecb81;
+      --red: #f6465d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #2b3139;
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 10;
+    }
+    header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted);
+      box-shadow: 0 0 0 0 rgba(0,0,0,0);
+    }
+    .dot.on { background: var(--green); }
+    .dot.off { background: var(--red); }
+
+    .toolbar {
+      padding: 12px 20px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .toolbar input {
+      flex: 1;
+      max-width: 320px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #2b3139;
+      background: var(--card);
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    thead th {
+      text-align: right;
+      padding: 10px 20px;
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+      border-bottom: 1px solid #2b3139;
+      position: sticky;
+      top: 57px;
+      background: var(--bg);
+    }
+    thead th:first-child { text-align: left; }
+    tbody td {
+      padding: 12px 20px;
+      text-align: right;
+      border-bottom: 1px solid #1c2127;
+      font-variant-numeric: tabular-nums;
+    }
+    tbody td:first-child { text-align: left; font-weight: 600; }
+    tbody tr { background: var(--row); }
+    tbody tr:hover { background: var(--row-hover); }
+
+    .price { font-weight: 600; }
+    .up { color: var(--green); }
+    .down { color: var(--red); }
+    .muted { color: var(--muted); }
+
+    @keyframes flashUp {
+      0%   { background: rgba(14,203,129,.55); color: #0ecb81; }
+      100% { background: transparent; color: var(--text); }
+    }
+    @keyframes flashDown {
+      0%   { background: rgba(246,70,93,.55); color: #f6465d; }
+      100% { background: transparent; color: var(--text); }
+    }
+    .flash-up   { animation: flashUp 1.1s ease-out; }
+    .flash-down { animation: flashDown 1.1s ease-out; }
+
+    @keyframes flashUpdate {
+      0%   { background: rgba(240,185,11,.45); }
+      100% { background: transparent; }
+    }
+    .flash-update { animation: flashUpdate 1.1s ease-out; }
+
+    .empty { padding: 40px; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Hyperliquid 合约行情</h1>
+    <div class="status">
+      <span class="dot off" id="dot"></span>
+      <span id="statusText">连接中…</span>
+      <span id="updated"></span>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <input id="search" type="text" placeholder="搜索合约，如 BTC" />
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>合约</th>
+        <th>最新价</th>
+        <th>24h 涨跌</th>
+        <th>24h 成交量(USD)</th>
+      </tr>
+    </thead>
+    <tbody id="tbody">
+      <tr><td class="empty" colspan="4">加载中…</td></tr>
+    </tbody>
+  </table>
+
+  <script>
+    const REST_URL = "https://api.hyperliquid.xyz/info";
+    const WS_URL = "wss://api.hyperliquid.xyz/ws";
+
+    // name -> { name, midPx, dayNtlVlm, prevDayPx, markPx }
+    const pairs = new Map();
+    const rowEls = new Map(); // name -> { tr, priceTd, chgTd, volTd }
+    let ws = null;
+    let pingTimer = null;
+    let pollTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function markUpdated() {
+      const el = $("updated");
+      if (el) el.textContent = "更新于 " + new Date().toLocaleTimeString();
+    }
+
+    function num(v) {
+      if (v === null || v === undefined) return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function fmtPrice(p) {
+      if (p === null || p === undefined) return "--";
+      if (p >= 1000) return p.toLocaleString("en-US", { maximumFractionDigits: 2 });
+      if (p >= 1) return p.toLocaleString("en-US", { maximumFractionDigits: 4 });
+      return p.toLocaleString("en-US", { maximumFractionDigits: 6 });
+    }
+
+    function fmtVol(v) {
+      if (v === null || v === undefined) return "--";
+      if (v >= 1e9) return (v / 1e9).toFixed(2) + "B";
+      if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";
+      if (v >= 1e3) return (v / 1e3).toFixed(2) + "K";
+      return v.toFixed(2);
+    }
+
+    function changePct(pair) {
+      if (pair.prevDayPx && pair.midPx) {
+        return ((pair.midPx - pair.prevDayPx) / pair.prevDayPx) * 100;
+      }
+      return null;
+    }
+
+    // ---------- 1. REST 拉初始列表 + 快照 ----------
+    async function initData() {
+      try {
+        const resp = await fetch(REST_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+        });
+        const [meta, ctxs] = await resp.json();
+        // 合约 universe 项没有 index 字段，按数组下标对齐 ctxs
+        meta.universe.forEach((u, i) => {
+          if (i >= ctxs.length) return;
+          const pair = {
+            name: u.name,
+            midPx: null, markPx: null, dayNtlVlm: null, prevDayPx: null,
+          };
+          applyCtx(pair, ctxs[i]);
+          pairs.set(pair.name, pair);
+        });
+        buildRows();
+      } catch (e) {
+        console.error("拉取初始数据失败", e);
+        $("tbody").innerHTML = '<tr><td class="empty" colspan="4">加载失败，请刷新重试</td></tr>';
+      }
+    }
+
+    // ---------- 1b. 定时 REST 轮询（WS 不可用时的兜底，保证成交量/涨跌幅一定刷新）----------
+    async function pollRest() {
+      try {
+        const resp = await fetch(REST_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+        });
+        const [meta, ctxs] = await resp.json();
+        // 合约 universe 项没有 index 字段，按数组下标对齐 ctxs
+        meta.universe.forEach((u, i) => {
+          if (i >= ctxs.length) return;
+          let pair = pairs.get(u.name);
+          if (!pair) {                       // 期间新上的合约
+            pair = { name: u.name, midPx: null, markPx: null, dayNtlVlm: null, prevDayPx: null };
+            pairs.set(u.name, pair);
+          }
+          applyCtx(pair, ctxs[i]);
+          if (pair.midPx !== null && !rowEls.has(u.name)) addRow(pair);
+          updateRow(pair);
+        });
+        markUpdated();
+      } catch (e) {
+        console.error("轮询失败", e);
+      }
+    }
+
+    function applyCtx(pair, ctx) {
+      if (!ctx) return;
+      pair.midPx = num(ctx.midPx);
+      pair.markPx = num(ctx.markPx);
+      pair.dayNtlVlm = num(ctx.dayNtlVlm);
+      pair.prevDayPx = num(ctx.prevDayPx);
+    }
+
+    // ---------- 2. 构建表格行（只显示有价格的活跃合约）----------
+    function buildRows() {
+      const tbody = $("tbody");
+      tbody.innerHTML = "";
+      rowEls.clear();
+
+      const list = [...pairs.values()]
+        .filter((p) => p.midPx != null)
+        .sort((a, b) => (b.dayNtlVlm || 0) - (a.dayNtlVlm || 0));
+
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td class="empty" colspan="4">暂无数据</td></tr>';
+        return;
+      }
+
+      for (const pair of list) {
+        const tr = document.createElement("tr");
+        tr.dataset.name = pair.name;
+
+        const nameTd = document.createElement("td");
+        nameTd.textContent = pair.name;
+
+        const priceTd = document.createElement("td");
+        priceTd.className = "price";
+
+        const chgTd = document.createElement("td");
+        const volTd = document.createElement("td");
+
+        tr.append(nameTd, priceTd, chgTd, volTd);
+        tbody.appendChild(tr);
+        rowEls.set(pair.name, { tr, priceTd, chgTd, volTd });
+        updateRow(pair);
+      }
+      applyFilter();
+    }
+
+    function updateRow(pair) {
+      const el = rowEls.get(pair.name);
+      if (!el) return;
+
+      // ---- 最新价：变化时价格单元格强闪（涨绿/跌红）+ 方向箭头（保持显示上次方向）----
+      const prevPrice = el.priceTd.textContent;
+      const newPrice = "$" + fmtPrice(pair.midPx);
+      if (prevPrice !== newPrice && prevPrice !== "") {
+        const prevNum = Number(prevPrice.replace(/[^0-9.]/g, ""));
+        el.lastUp = pair.midPx >= prevNum;
+        el.priceTd.classList.remove("flash-up", "flash-down");
+        void el.priceTd.offsetWidth; // 重置动画
+        el.priceTd.classList.add(el.lastUp ? "flash-up" : "flash-down");
+      }
+      const arrow = el.lastUp === true ? "▲ " : el.lastUp === false ? "▼ " : "";
+      el.priceTd.textContent = arrow + newPrice;
+
+      // ---- 24h 涨跌：变色 + 变化闪烁 ----
+      const chg = changePct(pair);
+      if (chg === null) {
+        el.chgTd.textContent = "--";
+        el.chgTd.className = "muted";
+      } else {
+        const up = chg >= 0;
+        const newChg = (up ? "+" : "") + chg.toFixed(2) + "%";
+        el.chgTd.className = up ? "up" : "down";
+        if (el.chgTd.textContent !== newChg && el.chgTd.textContent !== "--" && el.chgTd.textContent !== "") {
+          el.chgTd.classList.remove("flash-update");
+          void el.chgTd.offsetWidth;
+          el.chgTd.classList.add("flash-update");
+        }
+        el.chgTd.textContent = newChg;
+      }
+
+      // ---- 24h 成交量：变化闪烁 ----
+      const prevVol = el.volTd.textContent;
+      const newVol = "$" + fmtVol(pair.dayNtlVlm);
+      if (prevVol !== newVol && prevVol !== "") {
+        el.volTd.classList.remove("flash-update");
+        void el.volTd.offsetWidth;
+        el.volTd.classList.add("flash-update");
+      }
+      el.volTd.textContent = newVol;
+    }
+
+    // ---------- 3. WebSocket 实时更新（allMids 广播全市场中间价）----------
+    function connectWs() {
+      setStatus(false);
+      ws = new WebSocket(WS_URL);
+
+      ws.onopen = () => {
+        setStatus(true);
+        ws.send(JSON.stringify({
+          method: "subscribe",
+          subscription: { type: "allMids" },
+        }));
+        pingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ method: "ping" }));
+          }
+        }, 45000);
+      };
+
+      ws.onmessage = (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.channel !== "allMids") return;
+        const mids = msg.data;
+        if (!mids) return;
+        pairs.forEach((pair, name) => {
+          if (mids[name] === undefined) return;
+          const newMid = num(mids[name]);
+          if (newMid === null || newMid === pair.midPx) return;
+          pair.midPx = newMid;
+          updateRow(pair);
+        });
+        markUpdated();
+      };
+
+      ws.onclose = () => {
+        setStatus(false);
+        if (pingTimer) clearInterval(pingTimer);
+        setTimeout(connectWs, 2000); // 断线重连
+      };
+      ws.onerror = () => ws.close();
+    }
+
+    function addRow(pair) {
+      const tbody = $("tbody");
+      const tr = document.createElement("tr");
+      tr.dataset.name = pair.name;
+      const nameTd = document.createElement("td"); nameTd.textContent = pair.name;
+      const priceTd = document.createElement("td"); priceTd.className = "price";
+      const chgTd = document.createElement("td");
+      const volTd = document.createElement("td");
+      tr.append(nameTd, priceTd, chgTd, volTd);
+      tbody.appendChild(tr);
+      rowEls.set(pair.name, { tr, priceTd, chgTd, volTd });
+      applyFilter();
+    }
+
+    function setStatus(ok) {
+      $("dot").className = "dot " + (ok ? "on" : "off");
+      $("statusText").textContent = ok ? "已连接" : "连接中…";
+    }
+
+    // ---------- 4. 搜索过滤 ----------
+    function applyFilter() {
+      const q = $("search").value.trim().toUpperCase();
+      rowEls.forEach((el, name) => {
+        el.tr.style.display = !q || name.toUpperCase().includes(q) ? "" : "none";
+      });
+    }
+    $("search").addEventListener("input", applyFilter);
+
+    // ---------- 启动 ----------
+    initData().then(() => {
+      connectWs();
+      // 每 5 秒 REST 轮询一次，兜底刷新成交量 / 24h 涨跌幅（allMids 不含这些字段）
+      // pollTimer = setInterval(pollRest, 5000);
+    });
+  </script>
+</body>
+</html>
