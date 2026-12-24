@@ -369,6 +369,12 @@
       const cls = v < 0 ? "up" : "down";
       return { cls, str: raw + " " + tok };
     }
+    // 仅 USDC 计价的手续费可直接按美元汇总；非 USDC（如 UBONK/HYPE/KNTQ）是代币数量，
+    // 直接当美元相加会被大额代币面值严重放大（如 2505 UBONK ≈ $0.007 却计成 $2505）。
+    function isUsdcFee(f) {
+      const ft = f && f.feeToken;
+      return !ft || String(ft).toLowerCase().indexOf("usdc") >= 0;
+    }
 
     function fmtPrice(p) {
       if (p === null || p === undefined) return "--";
@@ -994,7 +1000,7 @@
     // 交易统计卡片：基于 userFills / portfolio 计算
     // - 交易笔数：成交条数
     // - 成交量(USDC)：官方 portfolio.vlm（全部时间，与官网「成交量」一致，合约+现货+金库聚合）
-    // - 交易手续费：Σ 正 fee（正=付出的手续费，见 fill.fee 口径）
+    // - 交易手续费：Σ USDC 计价的正 fee（正=付出的手续费，非 USDC 计价手续费不按面值折成美元）
     // - Builder Fee：Σ fill.builderFee（本账户交易时付给 builder（区块构建·路由方）的那一份费用；与推荐人、代理账户均无关，直接 userFills 计算）
     // - 产生的推荐返佣：本账户作为推荐人从被推荐人手续费分到的返现，来自 referral 端点（见 renderReferralRebate）
     function renderTradeStats() {
@@ -1006,7 +1012,7 @@
           const px = num(f.px) || 0, sz = num(f.sz) || 0;
           volume += px * sz;
           const fee = num(f.fee);
-          if (fee != null && fee > 0) {
+          if (isUsdcFee(f) && fee != null && fee > 0) {
             feePaid += fee;
             // 按挂单/吃单拆分（crossed:false=挂单 maker，crossed:true=吃单 taker）
             if (f.crossed === false) feeMaker += fee;
@@ -1094,10 +1100,8 @@
         for (const f of fills) {
           const cp = num(f.closedPnl);
           if (cp != null) realized += cp;
-          const ft = f.feeToken;
-          const feeInUsdc = (ft && String(ft).toLowerCase().indexOf("usdc") < 0) ? false : true;
           const fee = num(f.fee);
-          if (feeInUsdc && fee != null) feeNet += fee;   // 签名计入净额：付出为正减、返佣为负加
+          if (isUsdcFee(f) && fee != null) feeNet += fee;   // 签名计入净额：付出为正减、返佣为负加
         }
       }
       let fundingNet = 0;   // 签名：正=收, 负=付
@@ -1520,8 +1524,7 @@
         // 净盈亏 = 平仓已实现盈亏(closedPnl) − 该笔手续费（正=付出，负=返佣）；
         // 仅 USDC 计价手续费可直接净额，非 USDC 计价手续费(如 HYPE 返佣)按面值摊入会失真，故不扣；
         // 资金费按仓位/时间累计、非按单笔成交记录，不摊入此列（见「资金费历史」标签）
-        const feeInUsdc = (f.feeToken && String(f.feeToken).toLowerCase().indexOf("usdc") < 0) ? false : true;
-        const feeCost = feeInUsdc ? (num(f.fee) || 0) : 0;
+        const feeCost = isUsdcFee(f) ? (num(f.fee) || 0) : 0;
         const cpRaw = num(f.closedPnl);
         const net = (cpRaw == null) ? null : cpRaw - feeCost;
         const cpCls = net == null ? "muted" : (net >= 0 ? "up" : "down");
