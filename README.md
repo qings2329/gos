@@ -32,7 +32,7 @@ mvn spring-boot:run
 
 ## 文档
 
-- `docs/welcome.html`：项目欢迎页（静态 HTML，可直接在浏览器打开）。
+- `docs/index.html`：项目欢迎页（静态 HTML，可直接在浏览器打开）。
 
 ## 依赖安全更新
 
